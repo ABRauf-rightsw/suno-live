@@ -2,6 +2,7 @@
 
 use App\Events\Changed;
 use App\Models\User;
+use App\Services\Agora;
 use App\Services\Presence;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -57,3 +58,38 @@ Schedule::call(function () {
 })->everyMinute();
 
 Schedule::call(fn () => app(Presence::class)->prune())->everyMinute();
+
+// Diagnose voice configuration on a server without printing any credential.
+Artisan::command('agora:check', function () {
+    require_once base_path('third_party/agora/AccessToken2.php');
+    $this->line('Configuration cached: '.(app()->configurationIsCached() ? 'yes (run php artisan config:cache again after every .env change)' : 'no'));
+    $this->line('AGORA_ENABLED: '.(config('agora.enabled') ? 'true' : 'false'));
+    $this->line('AGORA_APP_ID: '.(config('agora.app_id') ? strlen(config('agora.app_id')).' characters' : 'blank'));
+    $this->line('AGORA_APP_CERTIFICATE: '.(config('agora.certificate') ? strlen(config('agora.certificate')).' characters' : 'blank'));
+    $this->line('AGORA_MONTHLY_MINUTE_LIMIT: '.config('agora.limit'));
+    $this->line('Grant length: '.min(Agora::MAX_TTL, config('agora.ttl')).' seconds');
+    $this->line('Voice switch (admin settings): '.(DB::table('settings')->whereName('voice')->value('value') ? 'on' : 'off'));
+    $used = (int) ceil(DB::table('agora_sessions')->where('starts_at', '>=', now()->startOfMonth())->sum('seconds') / 60);
+    $this->line("Minutes reserved this month: $used");
+    if ($problems = Agora::problems()) {
+        foreach ($problems as $problem) {
+            $this->error($problem);
+        }
+
+        return 1;
+    }
+    $token = new AccessToken2(config('agora.app_id'), config('agora.certificate'), 60);
+    $service = new ServiceRtc(Agora::channel(0), '12345678');
+    $service->addPrivilege(ServiceRtc::PRIVILEGE_JOIN_CHANNEL, 60);
+    $token->addService($service);
+    $check = new AccessToken2;
+    if (! $check->parse($token->build()) || ! $check->verifySignature(config('agora.certificate'))) {
+        $this->error('A test token could not be signed and verified.');
+
+        return 1;
+    }
+    $this->info('Voice configuration is valid and tokens sign correctly.');
+    $this->line('If devices still fail to connect, confirm in the Agora console that this App ID uses "Secured mode: APP ID + Token" and that the certificate is the primary one.');
+
+    return 0;
+})->purpose('Check Agora voice configuration');

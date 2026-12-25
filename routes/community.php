@@ -14,6 +14,11 @@ Route::post('rooms', [RoomController::class, 'create'])->middleware('throttle:15
 Route::get('rooms/{room}', [RoomController::class, 'show']);
 Route::post('rooms/{id}/{action}', [RoomController::class, 'act']);
 Route::post('agora/{id}', fn (Request $r, Agora $rtc, int $id) => $rtc->issue($r->user(), $id))->middleware('throttle:12,1,audio');
+Route::delete('agora/{id}', function (Request $r, Agora $rtc, int $id) {
+    $rtc->release($r->user(), $id);
+
+    return response()->noContent();
+})->middleware('throttle:30,1,audio-release');
 
 require __DIR__.'/economy.php';
 

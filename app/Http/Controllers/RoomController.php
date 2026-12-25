@@ -6,6 +6,7 @@ use App\Events\Changed;
 use App\Models\Participant;
 use App\Models\Room;
 use App\Models\User;
+use App\Services\Agora;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -146,6 +147,7 @@ class RoomController
                 }
             }
             if ($action === 'leave' && $me && $room->kind !== 'direct') {
+                app(Agora::class)->release($u, $id);
                 Changed::room($room);
                 if ($room->owner_id === $u->id || $room->kind === 'call') {
                     $room->update(['closed_at' => now()]);

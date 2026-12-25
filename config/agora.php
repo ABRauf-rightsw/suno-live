@@ -1,9 +1,11 @@
 <?php
 
+// Blank values in .env must fall back to safe defaults: (int) '' is 0, which
+// would silently disable issuance or produce zero-second grants.
 return [
-    'app_id' => env('AGORA_APP_ID'),
-    'certificate' => env('AGORA_APP_CERTIFICATE'),
+    'app_id' => trim((string) env('AGORA_APP_ID')),
+    'certificate' => trim((string) env('AGORA_APP_CERTIFICATE')),
     'limit' => (int) env('AGORA_MONTHLY_MINUTE_LIMIT'),
-    'enabled' => env('AGORA_ENABLED', false),
-    'ttl' => (int) env('AGORA_TOKEN_EXPIRATION', 3600),
+    'enabled' => filter_var(env('AGORA_ENABLED', false), FILTER_VALIDATE_BOOL),
+    'ttl' => ((int) env('AGORA_TOKEN_EXPIRATION')) ?: 3600,
 ];
