@@ -25,7 +25,7 @@ Route::get('wallet', function (Request $r) {
         'history' => DB::table('postings')->whereUserId($id)->latest('id')->limit(50)->get(),
         'requests' => DB::table('payouts')->whereUserId($id)->latest('id')->limit(50)->get(['id', 'kind', 'paisa', 'fee', 'status', 'created_at'])];
 });
-Route::get('gifts', fn () => DB::table('gifts')->where('enabled', 1)->get());
+Route::get('gifts', fn () => DB::table('gifts')->join('gift_categories', 'gift_categories.id', '=', 'gifts.category_id')->where('enabled', 1)->orderBy('position')->orderBy('coins')->get(['gifts.id', 'gifts.name', 'gifts.coins', 'gifts.icon', 'gifts.animation', 'gifts.animation_type', 'gifts.effect', 'gift_categories.name as category']));
 Route::post('wallet/{kind}', function (Request $r, Ledger $ledger, Economy $economy, string $kind) {
     $amount = 'required|integer|min:1|max:1000000000';
     $method = ['required', 'string', Rule::exists('methods', 'name')->where('enabled', true)];

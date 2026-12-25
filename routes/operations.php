@@ -137,8 +137,40 @@ Route::middleware(['auth', 'active', 'can:access-admin'])->prefix('ops')->group(
                     $subject = DB::table('packages')->insertGetId($d);
                     break;
                 case 'gift':
-                    $d = $r->validate(['id' => $positive, 'coins' => $positive, 'enabled' => 'required|boolean']);
-                    DB::table('gifts')->whereId($d['id'])->update($d);
+                    $d = $r->validate(['id' => $positive, 'coins' => $positive, 'enabled' => 'required|boolean', 'effect' => 'nullable|in:burst,fly,drive,pounce,rain', 'position' => 'nullable|integer|between:0,1000']);
+                    DB::table('gifts')->whereId($d['id'])->update(['effect' => $d['effect'] ?? null, 'position' => $d['position'] ?? 0] + $d);
+                    break;
+                case 'gift-new':
+                    $d = $r->validate(['name' => 'required|string|max:40|unique:gifts,name', 'category' => 'required|string|max:40', 'coins' => $positive, 'effect' => 'nullable|in:burst,fly,drive,pounce,rain']);
+                    DB::table('gift_categories')->insertOrIgnore(['name' => $d['category']]);
+                    $subject = (string) DB::table('gifts')->insertGetId(['category_id' => DB::table('gift_categories')->whereName($d['category'])->value('id'), 'name' => $d['name'], 'coins' => $d['coins'], 'effect' => $d['effect'] ?? null, 'enabled' => false]);
+                    break;
+                case 'gift-media':
+                    // Icon: still or animated image for the gift grid. Animation: Lottie JSON (transparent) or MP4/WebM video played full screen.
+                    $d = $r->validate(['id' => $positive, 'icon' => 'nullable|file|max:2048|extensions:png,webp,gif|mimetypes:image/png,image/webp,image/gif', 'animation' => 'nullable|file|max:15360|extensions:json,mp4,webm', 'clear' => 'nullable|in:icon,animation']);
+                    $gift = DB::table('gifts')->whereId($d['id'])->lockForUpdate()->firstOrFail();
+                    $public = Storage::disk('public');
+                    $changes = [];
+                    if ($r->clear === 'icon' || $r->hasFile('icon')) {
+                        $gift->icon && $public->delete($gift->icon);
+                        $changes['icon'] = $r->hasFile('icon') ? $r->file('icon')->store('gifts', 'public') : null;
+                    }
+                    if ($r->clear === 'animation' || $r->hasFile('animation')) {
+                        $type = null;
+                        if ($file = $r->file('animation')) {
+                            $type = strtolower($file->getClientOriginalExtension()) === 'json' ? 'lottie' : 'video';
+                            if ($type === 'lottie') {
+                                $json = json_decode((string) file_get_contents($file->path()), true);
+                                abort_unless(is_array($json) && isset($json['layers'], $json['w'], $json['h']), 422, 'The JSON file is not a Lottie animation.');
+                            } else {
+                                abort_unless(in_array($file->getMimeType(), ['video/mp4', 'video/webm'], true), 422, 'Upload an MP4 or WebM video.');
+                            }
+                        }
+                        $gift->animation && $public->delete($gift->animation);
+                        $changes += ['animation' => $file ? $file->store('gifts', 'public') : null, 'animation_type' => $type];
+                    }
+                    abort_unless($changes, 422, 'Choose a file to upload.');
+                    DB::table('gifts')->whereId($gift->id)->update($changes);
                     break;
                 case 'tier':
                     $d = $r->validate(['tier' => 'required|in:VIP,SVIP', 'coins' => $positive]);

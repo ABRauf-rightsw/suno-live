@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\DB;
 
 class Changed implements ShouldBroadcast, ShouldDispatchAfterCommit
 {
-    public function __construct(public int $recipient, public string $topic, public int $id) {}
+    /** @param array<string, scalar> $detail Small public payload for the client, e.g. which gift to animate. */
+    public function __construct(public int $recipient, public string $topic, public int $id, public array $detail = []) {}
 
     public function broadcastOn()
     {
@@ -32,10 +33,10 @@ class Changed implements ShouldBroadcast, ShouldDispatchAfterCommit
         }
     }
 
-    public static function room($room, string $topic = 'room')
+    public static function room($room, string $topic = 'room', array $detail = [])
     {
         foreach ($room->members()->pluck('user_id') as $uid) {
-            event(new self($uid, $topic, $room->id));
+            event(new self($uid, $topic, $room->id, $detail));
         }
     }
 }

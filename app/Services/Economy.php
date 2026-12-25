@@ -43,7 +43,7 @@ class Economy
             $this->ledger->post($op, $agency, 'diamonds', $agency_share);
         }
         DB::table('gift_history')->insert(['operation_id' => $op, 'user_id' => $u->id, 'recipient_id' => $recipient->id, 'room_id' => $room->id, 'gift_id' => $gift->id] + compact('coins', 'host_share', 'agency_share', 'platform_share'));
-        Changed::room($room, 'gift');
+        Changed::room($room, 'gift', ['gift' => $gift->id, 'name' => $gift->name, 'count' => $data['quantity'], 'from' => $u->name, 'sender' => $u->id, 'to' => $recipient->name]);
 
         return compact('rate', 'agency', 'gift', 'data');
     }

@@ -78,7 +78,7 @@ class AdminPanel
             'hosts' => ['hosts' => $page(DB::table('hosts')->join('users', 'hosts.user_id', '=', 'users.id')->select('hosts.*', 'users.name', 'users.suno_id')->orderByRaw("hosts.status = 'review' DESC")->latest('hosts.id'))],
             'transfers' => ['transfers' => $page(DB::table('transfers')->whereStatus('review')->orderBy('id'))],
             'audit' => ['logs' => $page(DB::table('audit_logs')->latest('id'))],
-            'store' => ['gifts' => $page(DB::table('gifts')->orderBy('id'))],
+            'store' => ['gifts' => $page(DB::table('gifts')->join('gift_categories', 'gift_categories.id', '=', 'gifts.category_id')->select('gifts.*', 'gift_categories.name as category')->orderBy('gifts.position')->orderBy('gifts.id'))],
             'rates' => ['rates' => $page(DB::table('rates')->orderBy('country'))],
             'ledger' => ['activity' => $page(DB::table('postings')->latest('id'))],
             'content' => ['pages' => $page(DB::table('pages')->orderBy('slug'))],

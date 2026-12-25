@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::match(['put', 'delete'], 'bookmarks/{room}', [RoomController::class, 'bookmark']);
 Route::get('rooms', [RoomController::class, 'index']);
+Route::get('spotlight', [RoomController::class, 'spotlight']);
 Route::post('rooms', [RoomController::class, 'create'])->middleware('throttle:15,1,create');
 Route::get('rooms/{room}', [RoomController::class, 'show']);
 Route::post('rooms/{id}/{action}', [RoomController::class, 'act']);

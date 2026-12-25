@@ -21,6 +21,42 @@ class RoomController
             ->whereNotExists(fn ($b) => $b->selectRaw('1')->from('participants')->whereColumn('room_id', 'rooms.id')->whereUserId($u->id)->whereBanned(true));
     }
 
+    /**
+     * Home page discovery: live rooms grouped by country, top agencies and hosts.
+     * Only public profile fields leave the server; agency invite codes stay private.
+     */
+    public function spotlight(Request $r)
+    {
+        $u = $r->user();
+        $fresh = now()->subMinutes(3);
+        $countries = DB::table('rooms')->join('users as o', 'o.id', '=', 'rooms.owner_id')->join('countries as c', 'c.code', '=', 'rooms.country')
+            ->whereNull('rooms.closed_at')->where('rooms.kind', 'room')->where('o.status', 'active')->whereNotIn('rooms.owner_id', $u->blocked())
+            ->groupBy('rooms.country', 'c.name')->selectRaw('rooms.country as code, c.name, count(*) as rooms')->orderByDesc('rooms')->limit(12)->get();
+        $sections = $countries->take(3)->map(fn ($c) => ['code' => $c->code, 'name' => $c->name, 'rooms' => $this->visible($u)->whereKind('room')->whereCountry($c->code)->orderByDesc('featured')->orderByDesc('members_count')->latest('id')->limit(8)->get()])->values();
+        $scores = DB::table('gift_history')->whereNotIn('operation_id', DB::table('reversals')->select('original_id'))->where('created_at', '>=', now()->startOfMonth())->groupBy('recipient_id')->selectRaw('recipient_id, sum(coins) as score');
+        $agencies = DB::table('agencies as a')->join('users as o', 'o.id', '=', 'a.owner_id')->where('a.status', 'approved')->where('o.status', 'active')
+            ->leftJoin('hosts as h', fn ($j) => $j->on('h.agency_id', '=', 'a.id')->where('h.status', 'approved'))
+            ->leftJoinSub($scores, 's', 's.recipient_id', '=', 'h.user_id')
+            ->groupBy('a.id', 'a.name', 'a.country', 'o.name', 'o.avatar')
+            ->selectRaw('a.id, a.name, a.country, o.name as owner, o.avatar, count(h.id) as hosts, coalesce(sum(s.score), 0) as score')
+            ->orderByDesc('score')->orderByDesc('hosts')->limit(12)->get();
+        $live = DB::table('participants as p')->join('rooms as lr', 'lr.id', '=', 'p.room_id')->whereColumn('p.user_id', 'users.id')->whereNull('lr.closed_at')->where('lr.kind', 'room')->where('p.banned', false)->where('p.seen_at', '>=', $fresh)->orderByDesc('p.seen_at')->orderByRaw('lr.owner_id = p.user_id desc')->limit(1)->select('lr.id');
+        $hosts = User::withBadges()->join('hosts', 'hosts.user_id', '=', 'users.id')->where('hosts.status', 'approved')->where('users.status', 'active')->whereNotIn('users.id', $u->blocked())
+            ->leftJoinSub($scores, 's', 's.recipient_id', '=', 'users.id')
+            ->addSelect(['hosts.agency_id', DB::raw('coalesce(s.score, 0) as score'), 'live_room' => $live])
+            ->orderByRaw('live_room is null')->orderByDesc('score')->limit(20)->get();
+        $rooms = DB::table('rooms')->whereIn('id', $hosts->pluck('live_room')->filter())->get(['id', 'name', 'password'])->keyBy('id');
+        $hosts = $hosts->map(fn ($h) => $h->toArray() + ['agency_id' => $h->agency_id, 'score' => (int) $h->score, 'online' => $h->online_at >= $fresh->toDateTimeString(),
+            'live' => ($room = $rooms->get($h->live_room)) ? ['id' => $room->id, 'name' => $room->name, 'private' => (bool) $room->password] : null]);
+
+        return [
+            'countries' => $countries->map(fn ($c) => ['code' => $c->code, 'name' => $c->name, 'rooms' => (int) $c->rooms]),
+            'sections' => $sections,
+            'agencies' => $agencies->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'country' => $a->country, 'owner' => $a->owner, 'avatar' => $a->avatar, 'hosts' => (int) $a->hosts, 'score' => (int) $a->score]),
+            'hosts' => $hosts,
+        ];
+    }
+
     public function bookmark(Request $r, Room $room)
     {
         $user = $r->user();
